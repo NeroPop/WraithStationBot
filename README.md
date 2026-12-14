@@ -102,6 +102,7 @@ WraithStationBot/
 |     |-- timeUtils.js       Helpers for lengths of time, times of day and time zones.
 |     |-- parseWhen.js       Understands "saturday 7:20pm", "tomorrow 9am" and so on.
 |     |-- random.js          Small helpers for picking random numbers and items.
+|     |-- emotes.js          Reads a line of emojis typed by a person.
 |     |-- taskQueue.js       Makes sure only one job changes a spreadsheet copy at a time.
 |
 |-- scripts/            Tools you run by hand.
@@ -258,10 +259,15 @@ posts, just without the picture.
 `commands/react.js`. All use `services/reactionChannels.js`.)* Staff mark channels where the bot reacts to **every new message**. Only people
 with the **Manage Channels** permission can see these commands.
 
-| Kind | What each message gets |
-|---|---|
-| **Fixed React** | ❤️👀🔥🎉🍿👋🥳, always in that order. |
-| **Random React** | 2 or 3 different emotes from ❤️👀🔥🎉🥳, in a random order. |
+| Kind | What each message gets | Usual emotes |
+|---|---|---|
+| **Fixed React** | All the channel's emotes, always in the same order. | ❤️👀🔥🎉🍿👋🥳 |
+| **Random React** | 2 or 3 different ones from the channel's emotes, in a random order. | ❤️👀🔥🎉🥳 |
+
+**Choosing a channel's emotes:** fill in the `emotes` box, like `/fixedreact on emotes:🔥🎉🍿`. They are used in
+the order typed. Leave it empty for the usual ones. Run `on` again with new emotes to change them. To go back to
+the usual ones, turn the channel off and on again. Normal emojis and this server's own emojis work, up to 20
+(Random React needs at least 2).
 
 | Command | What it does |
 |---|---|
@@ -279,7 +285,7 @@ with the **Manage Channels** permission can see these commands.
 - The bot needs **View Channel**, **Read Message History** and **Add Reactions** in the channel. `/... on` checks
   this and says what is missing.
 - Fixed React takes a few seconds per message, because Discord limits how fast a bot may react.
-- The emotes and how many are picked are in `config.js` under `reactionChannels`.
+- The usual emotes and how many are picked are in `config.js` under `reactionChannels`.
 
 #### `/birthday`
 
@@ -371,7 +377,7 @@ Where it says "the bot writes the headings itself", you can leave a brand new em
 | **Suggestions** (`suggestions`) | `Suggestions` | `Date`, `Suggested By`, `Suggestion`, `Server`. The bot writes them itself. Extra columns you add are left alone. |
 | **Stims** (`stims`) | `Stims` | `Channel ID`, `Channel Name`, `Server`, `Status`, `Active From`, `Active Until`, `Timezone`, `Min Gap`, `Max Gap`, `Next Run`, `Stims Left`, `Current Stim`, `Set By`. The bot writes them itself. |
 | **Tea alarms** (`teaAlarm`) | `TeaAlarm` | `Alarm ID`, `Alarm Time`, `Channel ID`, `Channel Name`, `Server`, `Set By`, `Set By ID`, `Set At`, `Status`. The bot writes them itself. |
-| **Reaction channels** (`reactionChannels`) | `Reactions` | `Channel ID`, `Channel Name`, `Server`, `Type`, `Added By`, `Added At`. The bot writes them itself. |
+| **Reaction channels** (`reactionChannels`) | `Reactions` | `Channel ID`, `Channel Name`, `Server`, `Type`, `Added By`, `Added At`, `Emotes`. The bot writes them itself. An empty `Emotes` cell means the usual ones. |
 
 **Keep the staff spreadsheet private** (Share, General access, **Restricted**). It holds birthdays and Discord
 IDs, and its ID is in this public repository.

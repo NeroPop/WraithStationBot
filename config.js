@@ -40,6 +40,8 @@ module.exports = {
   reactionChannels: {
     sheetTab: 'Reactions', // the name of the tab that holds the list of channels
 
+    // These are the USUAL emotes. A channel can be given its own with the "emotes" box.
+
     // Fixed React: all of these, on every message, in exactly this order.
     fixedEmotes: ['❤️', '👀', '🔥', '🎉', '🍿', '👋', '🥳'],
 

@@ -9,24 +9,27 @@
 const { SlashCommandBuilder, PermissionFlagsBits, InteractionContextType, MessageFlags } = require('discord.js');
 const { listChannels, TYPES } = require('../services/reactionChannels');
 
-// Never put more than this many channels on one line, to stay inside Discord's message limit.
-const LIST_LIMIT = 40;
+// A little under Discord's limit of 2000 characters for one message.
+const MESSAGE_LIMIT = 1900;
 
-// This server's channels, under each of the two headings.
+// This server's channels and their emojis, under each of the two headings.
 async function buildList(guild) {
   const all = await listChannels();
 
-  return Object.keys(TYPES)
-    .map((type) => {
-      // Keep only the channels that are in THIS server.
-      const here = all.filter((entry) => entry.type === type && guild.channels.cache.has(entry.channelId));
+  const lines = Object.keys(TYPES).flatMap((type) => {
+    // Keep only the channels that are in THIS server.
+    const here = all.filter((entry) => entry.type === type && guild.channels.cache.has(entry.channelId));
+    const channelLines = here.map((entry) => `<#${entry.channelId}> ${entry.emotes.join('')}`);
 
-      let names = here.slice(0, LIST_LIMIT).map((entry) => `<#${entry.channelId}>`).join(' ');
-      if (here.length > LIST_LIMIT) names += ` and ${here.length - LIST_LIMIT} more`;
+    return [`**${TYPES[type].label}**`, ...(channelLines.length > 0 ? channelLines : ['No channels.']), ''];
+  });
 
-      return `**${TYPES[type].label}**\n${names || 'No channels.'}`;
-    })
-    .join('\n\n');
+  // If it is too long for one message, leave lines off the end and say so.
+  let shown = lines.length;
+  while (shown > 1 && lines.slice(0, shown).join('\n').length > MESSAGE_LIMIT) shown--;
+
+  const text = lines.slice(0, shown).join('\n').trim();
+  return shown < lines.length ? `${text}\n...and more.` : text;
 }
 
 module.exports = {

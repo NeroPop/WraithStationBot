@@ -6,9 +6,11 @@
 //   Fixed React   the same emotes on every message, always in the same order
 //   Random React  2 or 3 different emotes picked at random, in a random order
 //
+// Each channel can have its OWN emotes. A channel without any uses the ones in config.js.
+//
 // Which channels are which is saved in the "Reactions" tab of a Google Sheet, one row per
 // channel, so a channel can only ever be one of the two and a restart loses nothing.
-// The /fixedreact and /randomreact commands add and remove channels.
+// The /fixedreact and /randomreact commands add, change and remove channels.
 //
 // GOOD TO KNOW
 //   - Everyone's messages get reactions: people, other bots, and this bot's own posts.
@@ -16,7 +18,7 @@
 //   - "Someone joined" and "someone boosted" messages get reactions. Other Discord notices
 //     (such as "pinned a message") do not.
 //
-// The emotes and numbers are in config.js. The sheet's ID is there too.
+// The usual emotes and the numbers are in config.js. The sheet's ID is there too.
 
 const { MessageFlags, MessageType, PermissionFlagsBits } = require('discord.js');
 const { getSheet, ensureHeadings, appendRow } = require('../lib/sheets');
@@ -24,6 +26,10 @@ const { sheetIds, reactionChannels: reactionConfig } = require('../config');
 const { parseDuration } = require('../lib/timeUtils');
 const { randomInt } = require('../lib/random');
 const { createQueue } = require('../lib/taskQueue');
+const { parseEmotes } = require('../lib/emotes');
+
+// Discord allows at most this many different reactions on one message.
+const MAX_EMOTES = 20;
 
 // The two kinds of channel. "label" is the word written in the sheet's Type column.
 const TYPES = {
@@ -36,11 +42,10 @@ const TYPES = {
 // config.js is wrong, this says exactly which setting and why.
 function readSettings() {
   const emoteList = (list, label) => {
-    // Discord allows at most 20 different reactions on one message.
     const usable =
       Array.isArray(list) &&
       list.length >= 1 &&
-      list.length <= 20 &&
+      list.length <= MAX_EMOTES &&
       list.every((emote) => typeof emote === 'string' && emote.trim() !== '') &&
       new Set(list).size === list.length;
 
@@ -77,15 +82,17 @@ function readSettings() {
 const SETTINGS = readSettings();
 
 // The column headings of the Reactions tab, in order. The bot writes them itself if the tab is empty.
-const HEADINGS = ['Channel ID', 'Channel Name', 'Server', 'Type', 'Added By', 'Added At'];
+const HEADINGS = ['Channel ID', 'Channel Name', 'Server', 'Type', 'Added By', 'Added At', 'Emotes'];
 
 // ---- What the bot remembers ----------------------------------------------
-// Channel ID -> 'fixed' or 'random'. This is a copy of the sheet, so the bot does not have to
-// ask Google every time somebody sends a message.
+// Channel ID -> { type: 'fixed' or 'random', emotes: the channel's own list, or null for the
+// usual ones }. This is a copy of the sheet, so the bot does not have to ask Google every time
+// somebody sends a message.
 let channels = new Map();
 
 let timer = null; // the repeating re-read of the sheet
 const warnedChannels = new Set(); // channels we have already complained about, so we only do it once
+const warnedEmotes = new Set(); // the same, for emojis that cannot be used
 
 // Only one thing may read or change the list at a time.
 const runExclusive = createQueue();
@@ -105,7 +112,24 @@ function typeFromLabel(text) {
   return Object.keys(TYPES).find((type) => TYPES[type].label.toLowerCase() === word) ?? null;
 }
 
-// Reads the whole tab into memory. Returns the rows too, so a removal can delete them.
+// Reads the Emotes column. Returns null (meaning "the usual ones") if it is empty.
+function readEmotes(text) {
+  const { emotes, bad } = parseEmotes(text);
+
+  if (bad.length > 0 && !warnedEmotes.has(text)) {
+    warnedEmotes.add(text);
+    console.warn(`The Reactions sheet has something that is not an emoji in the Emotes column: ${bad.join(' ')}`);
+  }
+
+  return emotes.length > 0 ? emotes.slice(0, MAX_EMOTES) : null;
+}
+
+// The emotes a channel really uses: its own, or the usual ones for its kind.
+function emotesFor({ type, emotes }) {
+  return emotes ?? (type === 'fixed' ? SETTINGS.fixedEmotes : SETTINGS.randomEmotes);
+}
+
+// Reads the whole tab into memory. Returns the rows too, so a change or removal can use them.
 async function loadChannels() {
   const sheet = await getReactionSheet();
   const rows = await sheet.getRows();
@@ -116,7 +140,9 @@ async function loadChannels() {
     const type = typeFromLabel(String(row.get('Type') ?? ''));
 
     // Skip blank or unreadable rows. If a channel is listed twice, the first row wins.
-    if (/^\d{15,25}$/.test(channelId) && type && !loaded.has(channelId)) loaded.set(channelId, type);
+    if (/^\d{15,25}$/.test(channelId) && type && !loaded.has(channelId)) {
+      loaded.set(channelId, { type, emotes: readEmotes(String(row.get('Emotes') ?? '')) });
+    }
   }
 
   channels = loaded;
@@ -125,14 +151,28 @@ async function loadChannels() {
 
 // ---- Functions for the commands ------------------------------------------
 
-// Marks a channel. "details" has: channelId, channelName, serverName, addedBy, type.
-// Returns { ok: true } or, if the channel is already on a list, { ok: false, currentType }.
+// Marks a channel, or changes the emotes of one already marked the same way.
+// "details" has: channelId, channelName, serverName, addedBy, type, and emotes (a list, or
+// null for the usual ones).
+// Returns { ok: true, updated, emotes } or { ok: false, currentType }.
 function addChannel(details) {
   return runExclusive(async () => {
-    await loadChannels(); // read the sheet fresh, so hand edits are respected
+    const rows = await loadChannels(); // read the sheet fresh, so hand edits are respected
 
-    const currentType = channels.get(details.channelId);
-    if (currentType) return { ok: false, currentType };
+    const current = channels.get(details.channelId);
+    const entry = { type: details.type, emotes: details.emotes };
+
+    if (current) {
+      // Already marked. Only new emotes for the same kind change anything.
+      if (current.type !== details.type || !details.emotes) return { ok: false, currentType: current.type };
+
+      const row = rows.find((candidate) => String(candidate.get('Channel ID') ?? '').trim() === details.channelId);
+      row.set('Emotes', details.emotes.join(' '));
+      await row.save({ raw: true }); // raw: save the text exactly as written
+
+      channels.set(details.channelId, entry);
+      return { ok: true, updated: true, emotes: emotesFor(entry) };
+    }
 
     // Save first. If saving fails, the command reports a problem and nothing changes.
     await appendRow(sheetIds.reactionChannels, SETTINGS.sheetTab, {
@@ -142,11 +182,12 @@ function addChannel(details) {
       Type: TYPES[details.type].label,
       'Added By': details.addedBy,
       'Added At': new Date().toISOString(),
+      Emotes: details.emotes?.join(' ') ?? '',
     });
 
-    channels.set(details.channelId, details.type);
+    channels.set(details.channelId, entry);
     warnedChannels.delete(details.channelId); // if it breaks again, say so again
-    return { ok: true };
+    return { ok: true, updated: false, emotes: emotesFor(entry) };
   });
 }
 
@@ -156,7 +197,7 @@ function removeChannel(channelId, type) {
   return runExclusive(async () => {
     const rows = await loadChannels();
 
-    const currentType = channels.get(channelId) ?? null;
+    const currentType = channels.get(channelId)?.type ?? null;
     if (currentType !== type) return { ok: false, currentType };
 
     // Delete from the bottom up, so deleting one row does not move the others we still want.
@@ -168,11 +209,11 @@ function removeChannel(channelId, type) {
   });
 }
 
-// Every marked channel, as a list of { channelId, type }.
+// Every marked channel, as a list of { channelId, type, emotes }.
 function listChannels() {
   return runExclusive(async () => {
     await loadChannels();
-    return [...channels].map(([channelId, type]) => ({ channelId, type }));
+    return [...channels].map(([channelId, entry]) => ({ channelId, type: entry.type, emotes: emotesFor(entry) }));
   });
 }
 
@@ -200,35 +241,47 @@ const HARMLESS_ERRORS = [10008, 90001, 30010];
 // Missing Access and Missing Permissions.
 const PERMISSION_ERRORS = [50001, 50013];
 
-// Which emotes to add, in order.
-function pickEmotes(type) {
-  if (type === 'fixed') return SETTINGS.fixedEmotes;
+// Which emotes to add to a message, in order.
+function pickEmotes(entry) {
+  if (entry.type === 'fixed') return emotesFor(entry);
 
   // Shuffle a copy of the list, then take the first 2 or 3. That gives different emotes in a random order.
-  const shuffled = [...SETTINGS.randomEmotes];
+  const shuffled = [...emotesFor(entry)];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = randomInt(0, i);
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  return shuffled.slice(0, randomInt(SETTINGS.randomMin, SETTINGS.randomMax));
+
+  // (A hand-edited list could be shorter than the usual minimum, so never ask for more than it has.)
+  const count = randomInt(Math.min(SETTINGS.randomMin, shuffled.length), Math.min(SETTINGS.randomMax, shuffled.length));
+  return shuffled.slice(0, count);
 }
 
 // Called for every new message. Does nothing unless the channel is on a list.
 // It never throws: problems are written to the console.
 async function reactToMessage(message) {
-  const type = channels.get(message.channelId);
-  if (!type) return;
+  const entry = channels.get(message.channelId);
+  if (!entry) return;
 
   if (message.channel?.isThread?.()) return; // threads and forum posts are ignored
   if (!REACTABLE_MESSAGES.includes(message.type)) return;
   if (message.flags?.has(MessageFlags.Ephemeral)) return; // "only you can see this" messages
 
   // One at a time, waiting for each, so they appear in the right order.
-  for (const emote of pickEmotes(type)) {
+  for (const emote of pickEmotes(entry)) {
     try {
       await message.react(emote);
     } catch (error) {
       if (HARMLESS_ERRORS.includes(error.code)) return;
+
+      // Unknown Emoji (a server emoji that has since been deleted): skip it and carry on.
+      if (error.code === 10014) {
+        if (!warnedEmotes.has(emote)) {
+          warnedEmotes.add(emote);
+          console.warn(`Discord does not know the emoji ${emote}, so it is being skipped.`);
+        }
+        continue;
+      }
 
       if (PERMISSION_ERRORS.includes(error.code)) {
         if (!warnedChannels.has(message.channelId)) {
@@ -291,4 +344,5 @@ module.exports = {
   readSettings,
   settings: SETTINGS,
   TYPES,
+  MAX_EMOTES,
 };
