@@ -123,6 +123,15 @@ try {
   console.error(`FAIL  tea alarm: ${error.message}`);
 }
 
+// ---- Check the reaction channel settings ---------------------------------
+try {
+  require('../services/reactionChannels').readSettings(); // throws a clear error if config.js is wrong
+  console.log('OK  config   reaction channel settings in config.js');
+} catch (error) {
+  problems++;
+  console.error(`FAIL  reaction channels: ${error.message}`);
+}
+
 // ---- Report --------------------------------------------------------------
 if (problems > 0) {
   console.error(`\nCheck failed with ${problems} problem(s). Fix them before pushing.`);

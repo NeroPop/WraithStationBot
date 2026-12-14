@@ -16,6 +16,7 @@ const { checkConnection } = require('./lib/sheets');
 const { sheetIds } = require('./config');
 const { startStimScheduler } = require('./services/stimScheduler');
 const { startTeaAlarms } = require('./services/teaAlarm');
+const { startReactionChannels, reactToMessage } = require('./services/reactionChannels');
 
 // ---- 1. Read the secret token --------------------------------------------
 // Secrets are kept in a file called ".env" in this folder (see the README). It is never uploaded to GitHub.
@@ -94,6 +95,14 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (error) {
     console.warn(`Tea alarms could not start: ${error.message}`);
   }
+
+  // Start the reaction channels. They only react in channels marked with /fixedreact or /randomreact.
+  try {
+    const count = await startReactionChannels();
+    console.log(`Reaction channels are running (${count} channel(s) set up).`);
+  } catch (error) {
+    console.warn(`Reaction channels are waiting for the Reactions sheet: ${error.message}`);
+  }
 });
 
 // ---- 5a. Slash commands --------------------------------------------------
@@ -130,7 +139,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 // ---- 5b. Chat triggers ---------------------------------------------------
 client.on(Events.MessageCreate, async (message) => {
-  // Ignore other bots (and ourselves) so bots can never set each other off.
+  // Reaction channels come first, and apply to EVERY message, bots and this bot included.
+  // We do not wait here, so that text replies below are not held up.
+  const channelReactions = reactToMessage(message);
+
+  // Triggers ignore other bots (and ourselves) so bots can never set each other off.
   if (message.author.bot) return;
 
   for (const trigger of triggers) {
@@ -138,6 +151,9 @@ client.on(Events.MessageCreate, async (message) => {
     if (!trigger.pattern.test(message.content)) continue;
 
     try {
+      // A trigger that adds its own reactions waits for the channel's ones, to keep their order.
+      if (trigger.addsReactions) await channelReactions;
+
       await trigger.execute(message);
     } catch (error) {
       // One broken trigger must never crash the bot. Log it and move on.

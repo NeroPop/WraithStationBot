@@ -14,6 +14,22 @@ module.exports = {
     suggestions: '1I5r0n5g4e-aa7sU8iMAKDQ1348p7an0eJ-gdpGj0AYY', // feature suggestions from /feature
     stims: '1zX-fG0ad6DKou_3uOTeUshrcVDDa0Xi4GqBQ8xZyqPA', // which channels stim, and their schedules
     teaAlarm: '1MS8Ur9FetvM0Ipz1UQccW1Kuj04KQJcLt8pcVBGF4Hg', // the tea alarms that have been set
+    reactionChannels: '10weFY13DmNkwMBlC61wi9_Ar1lyiQRxNJ7GnZcTIMrc', // Fixed React and Random React channels
+  },
+
+  // Settings for the channels where the bot reacts to every message (see /fixedreact and /randomreact).
+  reactionChannels: {
+    sheetTab: 'Reactions', // the name of the tab that holds the list of channels
+
+    // Fixed React: all of these, on every message, in exactly this order.
+    fixedEmotes: ['❤️', '👀', '🔥', '🎉', '🍿', '👋', '🥳'],
+
+    // Random React: a few of these, picked at random, in a random order.
+    randomEmotes: ['❤️', '👀', '🔥', '🎉', '🥳'],
+    randomCount: { min: 2, max: 3 }, // how many to add (a random number from min to max)
+
+    // How often the bot re-reads the sheet, to pick up edits made by hand.
+    sheetRefresh: '5m',
   },
 
   // Settings for the random stims (see the stims folder and /stim).

@@ -102,6 +102,9 @@ module.exports = {
   // The reactions, listed here so "npm run check" and the tests can see them.
   reactions: REACTIONS,
 
+  // Tells index.js to let any channel reactions (see /fixedreact) go on first.
+  addsReactions: true,
+
   // Runs when a message matches. "message" is the Discord message that matched.
   async execute(message) {
     for (const emoji of REACTIONS) {

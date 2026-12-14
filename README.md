@@ -41,6 +41,8 @@ This file explains everything, starting from zero. You do not need to know how D
 | `/stim` | Staff tool: choose which channels get random stims, and when. |
 | `/tea` | Sets a tea alarm that pings Nero at a chosen time. Limited to certain roles. |
 | `/sponsor` | Posts a shout-out for SteveStreamsUK, with a picture. |
+| `/fixedreact` | Staff tool: the bot adds the same reactions to every message in a channel. |
+| `/randomreact` | Staff tool: the bot adds a few random reactions to every message in a channel. |
 
 **Chat triggers** (the bot reacts to words in normal messages, with no command needed):
 
@@ -59,6 +61,7 @@ This file explains everything, starting from zero. You do not need to know how D
 
 - **Random stims**: short phrases posted in small text, at random times, in channels that were set up with `/stim`.
 - **Tea alarms**: when an alarm's time arrives, the bot pings Nero with a picture.
+- **Channel reactions**: in channels set up with `/fixedreact` or `/randomreact`, every new message gets reactions.
 
 ---
 
@@ -85,11 +88,13 @@ WraithStationBot/
 |-- services/           The bigger features that keep running in the background.
 |     |-- stimScheduler.js   Decides when each channel stims, and posts the stims.
 |     |-- teaAlarm.js        Saves tea alarms, watches the clock, and sends them.
+|     |-- reactionChannels.js  Remembers the reaction channels and adds the reactions.
 |
 |-- lib/                Shared helper code that the files above use.
 |     |-- loadFiles.js       Reads the commands, triggers and stims folders and checks the files.
 |     |-- sheets.js          Everything to do with Google Sheets (signing in, reading, writing).
 |     |-- staffTrigger.js    The shared engine behind "silly [name]" and "good job [name]".
+|     |-- reactionCommand.js The shared engine behind /fixedreact and /randomreact.
 |     |-- timeUtils.js       Helpers for lengths of time, times of day and time zones.
 |     |-- parseWhen.js       Understands "saturday 7:20pm", "tomorrow 9am" and so on.
 |     |-- random.js          Small helpers for picking random numbers and items.
@@ -102,7 +107,7 @@ WraithStationBot/
 **The one-sentence version of each folder:**
 
 - `commands/`, `triggers/` and `stims/` are the **features you add to**. Each one is a small, separate file.
-- `services/` is the **machinery** for the two features that need a clock (stims and tea alarms).
+- `services/` is the **machinery** for the bigger features (stims, tea alarms and reaction channels).
 - `lib/` is **shared tools**, so the same code is not written twice.
 - `scripts/` is **tools for you**, not for the bot.
 
@@ -118,14 +123,16 @@ WraithStationBot/
 4. Tells Discord the list of slash commands. This happens on **every start**, so adding or deleting a file in
    `commands/` and restarting is all it takes.
 5. Checks it can open every Google Sheet, and prints a line for each one.
-6. Starts the stim scheduler and the tea alarms, which then check the clock every few seconds.
+6. Starts the stim scheduler and the tea alarms, which then check the clock every few seconds, and loads the
+   list of reaction channels.
 
 **While running:**
 
 - When someone uses a **slash command**, the matching file in `commands/` handles it. If it breaks, the person
   gets a short private "something went wrong" message and the details are written to the console.
-- When someone sends a **message**, the bot (ignoring other bots) tests it against every trigger's `pattern`.
-  Each trigger that matches runs. A broken trigger can never stop the others.
+- When someone sends a **message**, the bot first adds reactions if it is in a reaction channel. Then, ignoring
+  other bots, it tests the message against every trigger's `pattern`. Each trigger that matches runs. A broken
+  trigger can never stop the others.
 - **Stims and tea alarms** run on timers. They keep a copy of their spreadsheet in memory and re-read it every
   5 minutes, because Google limits how often a bot may ask it for data.
 
@@ -241,6 +248,35 @@ Posts a public embed saying "JesterStation Was brought to you by: SteveStreamsUK
 `commands/sponsor.js`. Like the tea pictures, the image needs **Attach Files**. Without it the shout-out still
 posts, just without the picture.
 
+#### `/fixedreact` and `/randomreact`
+
+*(Code: `commands/fixedreact.js` and `commands/randomreact.js`, which share `lib/reactionCommand.js` and
+`services/reactionChannels.js`.)* Staff mark channels where the bot reacts to **every new message**. Only people
+with the **Manage Channels** permission can see these commands.
+
+| Kind | What each message gets |
+|---|---|
+| **Fixed React** | ❤️👀🔥🎉🍿👋🥳, always in that order. |
+| **Random React** | 2 or 3 different emotes from ❤️👀🔥🎉🥳, in a random order. |
+
+| Command | What it does |
+|---|---|
+| `/fixedreact on` | Turns Fixed React on. Uses the channel you are in, unless you fill in `channel`. |
+| `/fixedreact off` | Turns it off. |
+| `/fixedreact list` | Shows this server's channels of both kinds. |
+| `/randomreact on`, `off`, `list` | The same, for Random React. |
+
+**The rules:**
+
+- A channel can have only one kind. To swap, turn the first one off, then turn the other on.
+- **Everyone's** messages get reactions, including other bots and JesterStation's own stims and tea alarms.
+- Threads and forums are not supported and are ignored.
+- "Joined the server" and "boosted the server" messages get reactions. Other Discord notices do not.
+- The bot needs **View Channel**, **Read Message History** and **Add Reactions** in the channel. `/... on` checks
+  this and says what is missing.
+- Fixed React takes a few seconds per message, because Discord limits how fast a bot may react.
+- The emotes and how many are picked are in `config.js` under `reactionChannels`.
+
 ### Chat triggers
 
 Each trigger is one file in `triggers/`. They work in **every channel the bot can read**, in every server it is in.
@@ -289,7 +325,7 @@ file (see section 9). See `/stim` above for when and where they are posted.
 
 ## 5. The Google Sheets
 
-The bot uses **four spreadsheets**. Their IDs are in `config.js` under `sheetIds`. Each must be **shared with the
+The bot uses **five spreadsheets**. Their IDs are in `config.js` under `sheetIds`. Each must be **shared with the
 bot's service account email as Editor** (see section 7). The "ID" of a spreadsheet is the long part of its web
 address between `/d/` and `/edit`.
 
@@ -301,6 +337,7 @@ Where it says "the bot writes the headings itself", you can leave a brand new em
 | **Suggestions** (`suggestions`) | `Suggestions` | `Date`, `Suggested By`, `Suggestion`, `Server`. The bot writes them itself. Extra columns you add are left alone. |
 | **Stims** (`stims`) | `Stims` | `Channel ID`, `Channel Name`, `Server`, `Status`, `Active From`, `Active Until`, `Timezone`, `Min Gap`, `Max Gap`, `Next Run`, `Stims Left`, `Current Stim`, `Set By`. The bot writes them itself. |
 | **Tea alarms** (`teaAlarm`) | `TeaAlarm` | `Alarm ID`, `Alarm Time`, `Channel ID`, `Channel Name`, `Server`, `Set By`, `Set By ID`, `Set At`, `Status`. The bot writes them itself. |
+| **Reaction channels** (`reactionChannels`) | `Reactions` | `Channel ID`, `Channel Name`, `Server`, `Type`, `Added By`, `Added At`. The bot writes them itself. |
 
 **What is safe to edit by hand:**
 
@@ -313,6 +350,9 @@ Where it says "the bot writes the headings itself", you can leave a brand new em
 - **Tea alarm sheet:** `Status` is `Pending`, `Sent`, `Cancelled`, `Missed` or `Failed (cannot post)`. Setting a
   pending alarm to `Cancelled` cancels it.
 - **Suggestions sheet:** it is yours. Add columns, sort it, turn it into a table.
+- **Reactions sheet:** one row per channel. Deleting a row turns that channel off, and `Type` can be changed
+  between `Fixed React` and `Random React` (noticed within 5 minutes). Add channels with the commands, because a
+  long channel ID typed into a cell gets rounded into the wrong number.
 
 Keep the **spelling of the headings exact**. The bot finds columns by name.
 
@@ -335,7 +375,8 @@ Every setting has a comment next to it explaining it. Lengths of time are writte
 
 | Section | What it controls |
 |---|---|
-| `sheetIds` | The four Google spreadsheets (see section 5). |
+| `sheetIds` | The five Google spreadsheets (see section 5). |
+| `reactionChannels` | The Fixed React and Random React emotes, and how many random ones to add. |
 | `stims` | How many times a stim repeats, how long between repeats, the default time zone, how often to check the clock, and so on. |
 | `teaAlarm` | Who gets pinged, which roles may use `/tea`, the cooldown, how far ahead, the late grace, the pictures folder. |
 
@@ -412,7 +453,7 @@ personal one.)
 
 ### Step 4. Make and share the spreadsheets
 
-1. Create the four spreadsheets listed in section 5 (or use your existing ones), each with the right tab name.
+1. Create the five spreadsheets listed in section 5 (or use your existing ones), each with the right tab name.
 2. For each one: click **Share**, paste the `client_email` address, set it to **Editor**, untick "Notify people".
 3. Copy each spreadsheet's ID into `config.js` under `sheetIds`.
 4. In the **Staff** sheet, type the headings `Name`, `Last Silly` and `Last Good Job` in row 1, and list your
@@ -443,13 +484,15 @@ A healthy start prints something like this (the numbers will differ):
 
 ```
 Logged in as JesterStation#3484
-Registered 5 slash command(s).
+Registered 7 slash command(s).
 Connected to Google Sheet "StaffList" (staffList).
 Connected to Google Sheet "BotSuggestions" (suggestions).
 Connected to Google Sheet "StimSheet" (stims).
 Connected to Google Sheet "Tea Alarm" (teaAlarm).
+Connected to Google Sheet "Reaction Channels" (reactionChannels).
 Stim scheduler is running (2 channel(s) set up).
 Tea alarms are running (0 waiting).
+Reaction channels are running (3 channel(s) set up).
 ```
 
 **Only ever run ONE copy of the bot with the same token.** Two copies would both answer every message and both
@@ -585,6 +628,7 @@ Open the file for that feature and edit the text near the top. Each file's top c
 | Crash mentioning `ts-node`, `ts.sys` or `fileExists` | The panel's startup command (see section 8) | Ask the panel admin to fix the startup command. |
 | Every reply appears twice | Two copies of the bot are running with the same token | Stop one. |
 | Stims never appear in a channel | It was never set up, `Status` is not `Active`, it is outside the active hours, or the bot cannot post there | Run `/stim status`, and check the Stims sheet. |
+| No reactions in a reaction channel | The channel is not on the list, or the bot lost a permission there (the console says so), or the message is in a thread | Run `/fixedreact list`, and check View Channel, Read Message History and Add Reactions. |
 | A tea alarm did not go off | The bot was offline for more than 15 minutes around that time (it shows as `Missed`), or it could not post (`Failed`) | Check the TeaAlarm sheet's `Status`. |
 | Pictures are missing from tea alarms or `/sponsor` | The **Attach Files** permission is missing | Give the bot that permission in the Developer Portal install settings and in the server's role settings. |
 | `npm run check` fails | A file is written wrongly | It names the file and the problem. Fix it and run it again. |
