@@ -17,6 +17,25 @@ module.exports = {
     reactionChannels: '10weFY13DmNkwMBlC61wi9_Ar1lyiQRxNJ7GnZcTIMrc', // Fixed React and Random React channels
   },
 
+  // Settings for the staff birthday announcer (see /birthday). The people are listed in the
+  // "Birthdays" tab of the staff spreadsheet (sheetIds.staffList), NOT here.
+  birthdays: {
+    sheetTab: 'Birthdays', // the tab with the people
+    channelsTab: 'Birthday Channels', // the tab with the chosen channels
+
+    time: '11:00', // when to post, 24 hour clock
+    timezone: 'Europe/London', // the time zone for that time and for which day it is
+
+    // How often the bot checks whether it is time, in seconds.
+    checkEverySeconds: 30,
+
+    // How often the bot re-reads the sheet, to pick up edits made by hand.
+    sheetRefresh: '5m',
+
+    // If a message fails to send, try again after this long (only while it is still their birthday).
+    retryAfterError: '5m',
+  },
+
   // Settings for the channels where the bot reacts to every message (see /fixedreact and /randomreact).
   reactionChannels: {
     sheetTab: 'Reactions', // the name of the tab that holds the list of channels

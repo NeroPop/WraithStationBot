@@ -132,6 +132,15 @@ try {
   console.error(`FAIL  reaction channels: ${error.message}`);
 }
 
+// ---- Check the birthday announcer settings -------------------------------
+try {
+  require('../services/birthdays').readSettings(); // throws a clear error if config.js is wrong
+  console.log('OK  config   birthday settings in config.js');
+} catch (error) {
+  problems++;
+  console.error(`FAIL  birthdays: ${error.message}`);
+}
+
 // ---- Report --------------------------------------------------------------
 if (problems > 0) {
   console.error(`\nCheck failed with ${problems} problem(s). Fix them before pushing.`);

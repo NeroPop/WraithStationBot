@@ -44,6 +44,7 @@ This file explains everything, starting from zero. You do not need to know how D
 | `/fixedreact` | Staff tool: the bot adds the same reactions to every message in a channel. |
 | `/randomreact` | Staff tool: the bot adds a few random reactions to every message in a channel. |
 | `/react list` | Staff tool: shows which channels have either kind of reaction. |
+| `/birthday` | Staff tool: choose where staff birthdays are announced. |
 
 **Chat triggers** (the bot reacts to words in normal messages, with no command needed):
 
@@ -63,6 +64,7 @@ This file explains everything, starting from zero. You do not need to know how D
 - **Random stims**: short phrases posted in small text, at random times, in channels that were set up with `/stim`.
 - **Tea alarms**: when an alarm's time arrives, the bot pings Nero with a picture.
 - **Channel reactions**: in channels set up with `/fixedreact` or `/randomreact`, every new message gets reactions.
+- **Staff birthdays**: at 11am UK time on someone's birthday, a message that pings them is posted.
 
 ---
 
@@ -90,6 +92,7 @@ WraithStationBot/
 |     |-- stimScheduler.js   Decides when each channel stims, and posts the stims.
 |     |-- teaAlarm.js        Saves tea alarms, watches the clock, and sends them.
 |     |-- reactionChannels.js  Remembers the reaction channels and adds the reactions.
+|     |-- birthdays.js       Watches for staff birthdays and posts the message.
 |
 |-- lib/                Shared helper code that the files above use.
 |     |-- loadFiles.js       Reads the commands, triggers and stims folders and checks the files.
@@ -278,6 +281,34 @@ with the **Manage Channels** permission can see these commands.
 - Fixed React takes a few seconds per message, because Discord limits how fast a bot may react.
 - The emotes and how many are picked are in `config.js` under `reactionChannels`.
 
+#### `/birthday`
+
+*(Code: `commands/birthday.js`, which uses `services/birthdays.js`.)* Announces staff birthdays. At **11:00 UK
+time** on the day, the bot posts a heading that pings the person, then "Everyone please join us in wishing
+[name and role] a very happy birthday!" with their emotes. It repeats every year. Only people with the
+**Manage Channels** permission can see the command.
+
+| Command | What it does |
+|---|---|
+| `/birthday on` | Announces in the channel you are in (or the one you pick in `channel`). One per server. |
+| `/birthday off` | Stops announcing in this server. |
+| `/birthday status` | Shows the channel and whose birthday is next. |
+| `/birthday preview` | Shows you the next message privately. Nobody is pinged. |
+
+**Adding people: speak to Wraith first. Nobody is added without that.** People are added by hand in the
+**Birthdays** tab of the staff spreadsheet. There is no command for it, and their details never go in the code.
+
+| Column | What to put |
+|---|---|
+| `Date` | Like `17 January`. Add `(2026 only)` after it for a one-off test. |
+| `Discord ID` | Their user ID (Developer Mode on, right-click them, Copy User ID). Keep the column as **plain text**, or the number gets rounded. |
+| `Name/Role` | The words after "in wishing", such as `our cherished builder, Sam,`. |
+| `Emotes` | The emojis to end with. |
+| `Last Announced` | Leave empty. The bot fills it in. |
+
+If the bot was offline at 11:00, it posts when it comes back, as long as it is still that day in the UK. A 29
+February birthday is announced on the 28th in other years. The time is in `config.js` under `birthdays`.
+
 ### Chat triggers
 
 Each trigger is one file in `triggers/`. They work in **every channel the bot can read**, in every server it is in.
@@ -335,10 +366,15 @@ Where it says "the bot writes the headings itself", you can leave a brand new em
 | Sheet (`sheetIds` name) | Tab | Headings in row 1 |
 |---|---|---|
 | **Staff list** (`staffList`) | `Staff` | `Name`, `Last Silly`, `Last Good Job`. **You must type these headings yourself.** |
+| Same spreadsheet | `Birthdays` | `Date`, `Discord ID`, `Name/Role`, `Emotes`, `Last Announced`. See `/birthday`. |
+| Same spreadsheet | `Birthday Channels` | `Channel ID`, `Channel Name`, `Server`, `Set By`, `Set At`. The bot writes them itself. Leave this one a plain sheet, not a table. |
 | **Suggestions** (`suggestions`) | `Suggestions` | `Date`, `Suggested By`, `Suggestion`, `Server`. The bot writes them itself. Extra columns you add are left alone. |
 | **Stims** (`stims`) | `Stims` | `Channel ID`, `Channel Name`, `Server`, `Status`, `Active From`, `Active Until`, `Timezone`, `Min Gap`, `Max Gap`, `Next Run`, `Stims Left`, `Current Stim`, `Set By`. The bot writes them itself. |
 | **Tea alarms** (`teaAlarm`) | `TeaAlarm` | `Alarm ID`, `Alarm Time`, `Channel ID`, `Channel Name`, `Server`, `Set By`, `Set By ID`, `Set At`, `Status`. The bot writes them itself. |
 | **Reaction channels** (`reactionChannels`) | `Reactions` | `Channel ID`, `Channel Name`, `Server`, `Type`, `Added By`, `Added At`. The bot writes them itself. |
+
+**Keep the staff spreadsheet private** (Share, General access, **Restricted**). It holds birthdays and Discord
+IDs, and its ID is in this public repository.
 
 **What is safe to edit by hand:**
 
@@ -378,6 +414,7 @@ Every setting has a comment next to it explaining it. Lengths of time are writte
 |---|---|
 | `sheetIds` | The five Google spreadsheets (see section 5). |
 | `reactionChannels` | The Fixed React and Random React emotes, and how many random ones to add. |
+| `birthdays` | The time and time zone for birthday messages, and the tab names. |
 | `stims` | How many times a stim repeats, how long between repeats, the default time zone, how often to check the clock, and so on. |
 | `teaAlarm` | Who gets pinged, which roles may use `/tea`, the cooldown, how far ahead, the late grace, the pictures folder. |
 
@@ -485,7 +522,7 @@ A healthy start prints something like this (the numbers will differ):
 
 ```
 Logged in as JesterStation#3484
-Registered 8 slash command(s).
+Registered 9 slash command(s).
 Connected to Google Sheet "StaffList" (staffList).
 Connected to Google Sheet "BotSuggestions" (suggestions).
 Connected to Google Sheet "StimSheet" (stims).
@@ -494,6 +531,7 @@ Connected to Google Sheet "Reaction Channels" (reactionChannels).
 Stim scheduler is running (2 channel(s) set up).
 Tea alarms are running (0 waiting).
 Reaction channels are running (3 channel(s) set up).
+Birthday announcer is running (12 birthday(s), 1 channel(s) set up).
 ```
 
 **Only ever run ONE copy of the bot with the same token.** Two copies would both answer every message and both

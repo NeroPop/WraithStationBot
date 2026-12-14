@@ -17,6 +17,7 @@ const { sheetIds } = require('./config');
 const { startStimScheduler } = require('./services/stimScheduler');
 const { startTeaAlarms } = require('./services/teaAlarm');
 const { startReactionChannels, reactToMessage } = require('./services/reactionChannels');
+const { startBirthdays } = require('./services/birthdays');
 
 // ---- 1. Read the secret token --------------------------------------------
 // Secrets are kept in a file called ".env" in this folder (see the README). It is never uploaded to GitHub.
@@ -102,6 +103,14 @@ client.once(Events.ClientReady, async (readyClient) => {
     console.log(`Reaction channels are running (${count} channel(s) set up).`);
   } catch (error) {
     console.warn(`Reaction channels are waiting for the Reactions sheet: ${error.message}`);
+  }
+
+  // Start the staff birthday announcer. It only posts in channels set up with /birthday.
+  try {
+    const count = await startBirthdays(readyClient);
+    console.log(`Birthday announcer is running (${count.people} birthday(s), ${count.channels} channel(s) set up).`);
+  } catch (error) {
+    console.warn(`Birthday announcer is waiting for the birthday sheet: ${error.message}`);
   }
 });
 
