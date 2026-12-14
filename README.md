@@ -272,7 +272,7 @@ without touching code. They share their code in `lib/staffTrigger.js`.
 
 ### Random stims
 
-Each stim is one file in `stims/`. Today there are four:
+Each stim is one file in `stims/`. Today there are five:
 
 | File | What it says |
 |---|---|
@@ -280,6 +280,7 @@ Each stim is one file in `stims/`. Today there are four:
 | `chiapas.js` | "chiapas" with every letter repeated a random number of times (like `chhhiiappasss`) |
 | `ayay.js` | A random number of "ay"s and then a random number of 😔 |
 | `notpossible.js` | `this is NOT possible.` (always exactly this) |
+| `notaduck.js` | `that is NOT a duck` (always exactly this) |
 
 All stims are posted in small text. Nobody can add stims from Discord. They are only added in code, by adding a
 file (see section 9). See `/stim` above for when and where they are posted.

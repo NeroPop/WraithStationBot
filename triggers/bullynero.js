@@ -148,7 +148,7 @@ const NAME = `(?:nero\\s?pop|nero|<@!?${NERO_USER_ID}>)`;
 
 // ---- How often it may reply ----------------------------------------------
 // After a reply, the bot stays quiet in that same channel for this many seconds.
-const COOLDOWN_SECONDS = 20;
+const COOLDOWN_SECONDS = 0;
 
 // ---- Turning the list above into a pattern -------------------------------
 // These two mean "there is no letter or number right before/after here" (so "bully nerotic"
